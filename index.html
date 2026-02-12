@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GURMAN GO | Courier Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        body { font-family: sans-serif; background-color: #000; color: white; }
+        .courier-card { background: #121212; border-radius: 15px; border: 1px solid #222; margin-bottom: 12px; }
+        .my-order { border-color: #06C167; background: #0a1f14; }
+    </style>
+</head>
+<body class="p-4 md:max-w-md mx-auto">
+
+    <header class="flex justify-between items-center mb-6 py-2">
+        <h1 class="text-xl font-bold">GURMAN<span class="text-[#06C167]">GO</span></h1>
+        <div id="courier-tag" class="text-[10px] bg-white/10 px-3 py-1 rounded-full border border-white/20"></div>
+    </header>
+
+    <div id="courier-feed" class="space-y-4">
+        <p class="text-center py-10 opacity-20">Buyurtmalar yuklanmoqda...</p>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = { databaseURL: "https://motm-68a76-default-rtdb.firebaseio.com" };
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // 1. KURYERNI ANIQLASH
+        let courierName = localStorage.getItem('courier_name');
+        if (!courierName) {
+            courierName = prompt("Ismingizni kiriting:");
+            if(!courierName) courierName = "Noma'lum Kuryer";
+            localStorage.setItem('courier_name', courierName);
+        }
+        document.getElementById('courier-tag').innerText = "🚴 " + courierName;
+
+        // 2. BUYURTMALARNI FILTRLASH
+        onValue(ref(db, 'food_orders'), (snapshot) => {
+            const feed = document.getElementById('courier-feed');
+            feed.innerHTML = '';
+            const data = snapshot.val();
+            if (!data) { feed.innerHTML = '<p class="text-center text-gray-500">Buyurtmalar yo\'q</p>'; return; }
+
+            Object.keys(data).reverse().forEach(id => {
+                const order = data[id];
+                
+                // Mantiq: Faqat hamma uchun ochiq (preparing) yoki aynan shu kuryer olgan buyurtmalar
+                const isOpen = order.status === 'preparing' && !order.courier_name;
+                const isMine = order.courier_name === courierName && order.status !== 'delivered';
+
+                if (isOpen || isMine) {
+                    feed.innerHTML += `
+                        <div class="courier-card p-5 ${isMine ? 'my-order' : ''}">
+                            <div class="flex justify-between items-start mb-3">
+                                <span class="text-[10px] font-bold px-2 py-1 rounded ${isMine ? 'bg-[#06C167] text-black' : 'bg-orange-500'}">
+                                    ${isMine ? 'SIZDA' : 'OCHIQ'}
+                                </span>
+                                <span class="text-[10px] text-gray-500">#${id.slice(-4)}</span>
+                            </div>
+                            <h3 class="font-bold text-lg">${order.customer.name}</h3>
+                            <p class="text-sm text-gray-400 mb-4"><i class="fas fa-map-marker-alt mr-2"></i>${order.customer.address}</p>
+                            
+                            <div class="flex gap-2">
+                                <a href="tel:${order.customer.phone}" class="flex-1 bg-white/5 py-3 rounded-xl text-center border border-white/10">
+                                    <i class="fas fa-phone-alt"></i>
+                                </a>
+                                <button onclick="handleOrder('${id}', '${order.status}')" 
+                                        class="flex-[3] py-3 rounded-xl font-bold text-sm ${isMine ? 'bg-white text-black' : 'bg-[#06C167] text-black'}">
+                                    ${isMine ? 'YETKAZDIM (YOPISH)' : 'QABUL QILISH'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+        });
+
+        window.handleOrder = (id, currentStatus) => {
+            const orderRef = ref(db, `food_orders/${id}`);
+            if (currentStatus === 'preparing') {
+                // Buyurtmani band qilish
+                update(orderRef, { 
+                    status: 'on_way', 
+                    courier_name: courierName 
+                });
+            } else {
+                // Buyurtmani yakunlash
+                if(confirm("Buyurtma yetkazildimi?")) {
+                    update(orderRef, { status: 'delivered' });
+                }
+            }
+        };
+    </script>
+</body>
+</html>
